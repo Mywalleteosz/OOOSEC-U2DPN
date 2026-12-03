@@ -14,6 +14,7 @@ RUN pip install --no-cache-dir -r requirements.txt \
 COPY --chown=app:app telegram-openai-bot/bot.py telegram-openai-bot/config.py ./
 COPY --chown=app:app telegram-openai-bot/handlers ./handlers
 COPY --chown=app:app telegram-openai-bot/services ./services
+COPY --chown=app:app telegram-openai-bot/ui ./ui
 
 USER app
 
