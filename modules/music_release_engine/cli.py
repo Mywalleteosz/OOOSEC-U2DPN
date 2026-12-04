@@ -41,8 +41,8 @@ def main() -> int:
     }
     json_path = output / f"{slug}.release.json"
     prompt_path = output / f"{slug}.artwork-prompt.txt"
-    json_path.write_text(json.dumps(draft, ensure_ascii=False, indent=2) + "\\n", encoding="utf-8")
-    prompt_path.write_text(build_artwork_prompt(release.title, release.artist) + "\\n", encoding="utf-8")
+    json_path.write_text(json.dumps(draft, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    prompt_path.write_text(build_artwork_prompt(release.title, release.artist) + "\n", encoding="utf-8")
     print(f"Draft created: {json_path}")
     print(f"Artwork prompt created: {prompt_path}")
     print("SAFE MODE: no image generation, network requests, scheduling, or publishing performed.")
