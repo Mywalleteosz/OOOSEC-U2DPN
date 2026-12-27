@@ -11,7 +11,7 @@ IMAGE = "ghcr.io/gitleaks/gitleaks:v8.24.2@sha256:" + "a" * 64
 COMMIT = "b" * 40
 
 
-def make_database(*, asset=None, modified_count=1):
+def make_database(*, asset=None, modified_count=1, matched_count=1):
     return SimpleNamespace(
         security_assets=SimpleNamespace(find_one=AsyncMock(return_value=asset or {
             "id": "asset-1",
@@ -20,7 +20,10 @@ def make_database(*, asset=None, modified_count=1):
         })),
         security_scan_jobs=SimpleNamespace(
             find_one_and_update=AsyncMock(return_value=None),
-            update_one=AsyncMock(return_value=SimpleNamespace(modified_count=modified_count)),
+            update_one=AsyncMock(return_value=SimpleNamespace(
+                matched_count=matched_count,
+                modified_count=modified_count,
+            )),
         ),
         security_findings=SimpleNamespace(bulk_write=AsyncMock()),
     )
@@ -91,6 +94,32 @@ async def test_worker_persists_only_normalized_findings():
     update = operations[0]._doc
     assert "Secret" not in str(update)
     assert update["$setOnInsert"]["title"] == "Potential secret detected"
+
+
+@pytest.mark.asyncio
+async def test_worker_does_not_persist_findings_after_lease_is_lost():
+    db = make_database(matched_count=0)
+
+    def sandbox_with_finding(profile, source, **kwargs):
+        return SandboxResult(
+            0,
+            b'[{"RuleID":"generic-api-key","File":"src/app.py","StartLine":7,"StartColumn":1}]',
+        )
+
+    result = await process_claimed_job(
+        db, make_job(), "worker-a",
+        scanner_images={"gitleaks": IMAGE},
+        fetch_archive=fake_fetch,
+        extract_archive=fake_extract,
+        sandbox_runner=sandbox_with_finding,
+    )
+    assert result == {"status": "lease_lost"}
+    db.security_findings.bulk_write.assert_not_awaited()
+    lease_filter = db.security_scan_jobs.update_one.await_args.args[0]
+    assert lease_filter["id"] == "job-1"
+    assert lease_filter["status"] == "running"
+    assert lease_filter["worker_id"] == "worker-a"
+    assert "$gt" in lease_filter["lease_until"]
 
 
 @pytest.mark.asyncio

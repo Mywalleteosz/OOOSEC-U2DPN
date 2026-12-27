@@ -171,6 +171,11 @@ def parse_bandit(
     payload = _load_json(output, max_output_bytes)
     if not isinstance(payload, dict) or not isinstance(payload.get("results"), list):
         raise CollectorError("invalid_bandit_payload")
+    errors = payload.get("errors", [])
+    if not isinstance(errors, list):
+        raise CollectorError("invalid_bandit_errors")
+    if errors:
+        raise CollectorError("incomplete_bandit_scan")
     results = payload["results"]
     if len(results) > max_findings:
         raise CollectorError("too_many_findings")
@@ -182,10 +187,13 @@ def parse_bandit(
         if bandit_severity not in _BANDIT_SEVERITY:
             raise CollectorError("invalid_severity")
         test_id = item.get("test_id")
+        filename = item.get("filename")
+        if isinstance(filename, str) and filename.startswith("/src/"):
+            filename = filename[len("/src/"):]
         findings.append(_make_finding(
             scanner="bandit", version=version,
             rule_id=test_id, severity=_BANDIT_SEVERITY[bandit_severity],
-            path=item.get("filename"), line=item.get("line_number"),
+            path=filename, line=item.get("line_number"),
             column=None,
             title=f"Bandit rule {test_id}",
             # issue_text and code are intentionally excluded: they can contain source.

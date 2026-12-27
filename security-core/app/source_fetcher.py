@@ -142,9 +142,12 @@ def extract_source_archive(
     max_total_bytes: int = 100 * 1024 * 1024,
     max_file_bytes: int = 20 * 1024 * 1024,
     max_files: int = 5000,
+    max_entries: int = 10000,
     max_path_depth: int = 20,
 ) -> Path:
     """Safely extract ZIP or gzip-TAR into a new directory with strict quotas."""
+    if isinstance(max_entries, bool) or not isinstance(max_entries, int) or max_entries < 1:
+        raise SourcePolicyError("archive_entry_limit_invalid")
     archive = Path(archive_path)
     root = Path(destination)
     limits = {
@@ -156,10 +159,13 @@ def extract_source_archive(
     if root.exists():
         raise SourcePolicyError("destination_must_not_exist")
     root.mkdir(parents=True, mode=0o700)
-    state = {"total_bytes": 0, "seen": set(), "files": 0}
+    state = {"total_bytes": 0, "seen": set(), "files": 0, "entries": 0}
 
     def accept_path(name: str, is_directory: bool) -> PurePosixPath:
         relative = _safe_archive_path(name.rstrip("/") if is_directory else name)
+        state["entries"] += 1
+        if state["entries"] > max_entries:
+            raise SourcePolicyError("archive_entry_count_limit")
         if len(relative.parts) > max_path_depth:
             raise SourcePolicyError("archive_path_depth_limit")
         key = relative.as_posix()
