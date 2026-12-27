@@ -1,0 +1,22 @@
+{
+  "name": "ai-agent",
+  "version": "1.0.0",
+  "type": "module",
+  "main": "index.js",
+  "scripts": {
+    "start": "node src/index.js",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "1.32.3",
+    "dotenv": "17.4.2",
+    "express": "5.2.1",
+    "grammy": "1.44.0",
+    "openai": "6.45.0",
+    "vestauth": "0.23.1"
+  },
+  "overrides": {
+    "cross-spawn": "^7.1.2",
+    "undici": "^7.30.5"
+  }
+}
