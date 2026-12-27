@@ -31,6 +31,43 @@ def test_gitleaks_secret_material_is_never_returned():
     assert len(result[0]["fingerprint"]) == 64
 
 
+def test_bandit_normalizes_container_absolute_paths():
+    result = parse_bandit(encoded({"results": [{
+        "test_id": "B105",
+        "filename": "/src/app/settings.py",
+        "line_number": 7,
+        "issue_severity": "HIGH",
+    }], "errors": []}), scanner_version="1.8.6", commit_sha=COMMIT)
+    assert result[0]["path"] == "app/settings.py"
+
+
+@pytest.mark.parametrize("path", ["/etc/passwd", "/src/../etc/passwd", "/src2/app.py"])
+def test_bandit_rejects_paths_outside_container_root(path):
+    output = encoded({"results": [{
+        "test_id": "B105",
+        "filename": path,
+        "line_number": 7,
+        "issue_severity": "HIGH",
+    }]})
+    with pytest.raises(CollectorError, match="invalid_path"):
+        parse_bandit(output, scanner_version="1.8.6", commit_sha=COMMIT)
+
+
+def test_bandit_rejects_reports_with_skipped_files():
+    output = encoded({
+        "results": [],
+        "errors": [{"filename": "/src/broken.py", "reason": "syntax error"}],
+    })
+    with pytest.raises(CollectorError, match="incomplete_bandit_scan"):
+        parse_bandit(output, scanner_version="1.8.6", commit_sha=COMMIT)
+
+
+def test_bandit_rejects_malformed_errors_field():
+    with pytest.raises(CollectorError, match="invalid_bandit_errors"):
+        parse_bandit(encoded({"results": [], "errors": "not-a-list"}),
+                     scanner_version="1.8.6", commit_sha=COMMIT)
+
+
 def test_bandit_source_and_issue_text_are_not_returned():
     source = "password = 'super-secret'"
     result = parse_bandit(encoded({"results": [{

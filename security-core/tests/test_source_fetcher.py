@@ -132,6 +132,30 @@ def test_tar_extracts_regular_file(tmp_path):
     assert (output / "repo/hello.txt").read_bytes() == data
 
 
+def test_archive_directory_entries_are_bounded_for_zip(tmp_path):
+    archive = tmp_path / "many-directories.zip"
+    _zip(archive, [
+        ("repo/dir-a/", b""),
+        ("repo/dir-b/", b""),
+        ("repo/dir-c/", b""),
+    ])
+    with pytest.raises(SourcePolicyError, match="entry_count"):
+        extract_source_archive(archive, tmp_path / "out", max_entries=2)
+    assert not (tmp_path / "out").exists()
+
+
+def test_archive_directory_entries_are_bounded_for_tar(tmp_path):
+    archive = tmp_path / "many-directories.tar.gz"
+    with tarfile.open(archive, "w:gz") as bundle:
+        for name in ("repo/dir-a/", "repo/dir-b/", "repo/dir-c/"):
+            info = tarfile.TarInfo(name)
+            info.type = tarfile.DIRTYPE
+            bundle.addfile(info)
+    with pytest.raises(SourcePolicyError, match="entry_count"):
+        extract_source_archive(archive, tmp_path / "out", max_entries=2)
+    assert not (tmp_path / "out").exists()
+
+
 def test_archive_file_count_limit(tmp_path):
     archive = tmp_path / "many.zip"
     _zip(archive, [("a.txt", b"a"), ("b.txt", b"b")])

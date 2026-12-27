@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import tempfile
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Callable
 
@@ -34,6 +35,21 @@ def _error_code(error: Exception) -> str:
     if isinstance(error, OSError):
         return "worker_io_error"
     return "worker_internal_error"
+
+
+async def _renew_lease_for_findings(database: Any, job_id: str, worker_id: str) -> bool:
+    """Fence stale workers before persisting findings by atomically renewing their lease."""
+    now = datetime.now(timezone.utc)
+    result = await database.security_scan_jobs.update_one(
+        {
+            "id": job_id,
+            "status": "running",
+            "worker_id": worker_id,
+            "lease_until": {"$gt": now},
+        },
+        {"$set": {"lease_until": now + timedelta(seconds=900)}},
+    )
+    return result.matched_count == 1
 
 
 async def process_claimed_job(
@@ -103,6 +119,8 @@ async def process_claimed_job(
             )
 
         if findings:
+            if not await _renew_lease_for_findings(database, job_id, worker_id):
+                return {"status": "lease_lost"}
             operations = [
                 UpdateOne(
                     {"job_id": job_id, "fingerprint": finding["fingerprint"]},
