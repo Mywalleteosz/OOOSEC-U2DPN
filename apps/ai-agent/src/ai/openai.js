@@ -114,7 +114,24 @@ function handleEvent(event, state) {
   }
 
   if (event.type === "error") {
-    throw new Error("Agents API stream reported an error");
+    const apiError =
+      event.error && typeof event.error === "object" && !Array.isArray(event.error)
+        ? event.error
+        : event;
+    const diagnosticFields = ["type", "code", "param", "status"];
+    const details = diagnosticFields
+      .filter((key) => {
+        const value = apiError[key];
+        return (
+          (typeof value === "string" && value.length > 0 && value.length <= 100) ||
+          (typeof value === "number" && Number.isFinite(value))
+        );
+      })
+      .map((key) => `${key}=${String(apiError[key])}`);
+
+    throw new Error(
+      `Agents API stream reported an error${details.length ? ` (${details.join(", ")})` : ""}`
+    );
   }
 
   if (

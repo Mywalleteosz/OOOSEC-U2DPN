@@ -11,7 +11,7 @@ process.env.AGENT_UID ||= "agent_mock_test";
 
 const { askAI } = await import("../src/ai/openai.js");
 const { setSessionId, getSessionId } = await import("../src/memory/store.js");
-const { getPendingMessage } = await import("../src/memory/outbox.js");
+const { getPendingMessage, removePendingMessage } = await import("../src/memory/outbox.js");
 const originalFetch = globalThis.fetch;
 
 after(async () => {
@@ -370,4 +370,34 @@ test("не создаёт новую сессию, если pending-сессия
   assert.deepEqual(calls.map((call) => call.method), ["GET"]);
   assert.equal((await getPendingMessage(chatId)).idempotencyKey, pending.idempotencyKey);
   assert.equal(await getSessionId(chatId), sessionId);
+});
+
+test("диагностирует SSE error по безопасным полям без текста сообщения", async () => {
+  const chatId = "test-sse-diagnostic";
+  globalThis.fetch = async (url, options = {}) => {
+    const method = options.method || "GET";
+    if (method === "POST" && String(url).endsWith("/agents/sessions")) {
+      return sse([{
+        type: "error",
+        error: {
+          type: "invalid_request_error",
+          code: "invalid_agent_id",
+          param: "agent_id",
+          message: "SENSITIVE_DETAIL_MUST_NOT_BE_EXPOSED"
+        }
+      }]);
+    }
+    throw new Error("Unexpected mock request");
+  };
+
+  await assert.rejects(askAI("diagnostic test", chatId), (error) => {
+    assert.match(error.message, /type=invalid_request_error/);
+    assert.match(error.message, /code=invalid_agent_id/);
+    assert.match(error.message, /param=agent_id/);
+    assert.doesNotMatch(error.message, /SENSITIVE_DETAIL_MUST_NOT_BE_EXPOSED/);
+    return true;
+  });
+
+  const pending = await getPendingMessage(chatId);
+  if (pending) await removePendingMessage(chatId, pending.idempotencyKey);
 });
